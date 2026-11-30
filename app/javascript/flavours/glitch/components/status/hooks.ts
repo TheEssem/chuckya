@@ -66,6 +66,7 @@ import {
   StatusBoostIcon,
   StatusLikeActiveIcon,
   StatusLikeIcon,
+  StatusReactIcon,
   StatusReplyAllIcon,
   StatusReplyIcon,
 } from './icons';
@@ -331,6 +332,7 @@ interface StatusIcon {
 const iconMessages = defineMessages({
   reply: { id: 'status.reply', defaultMessage: 'Reply' },
   replyAll: { id: 'status.replyAll', defaultMessage: 'Reply to thread' },
+  react: { id: 'status.react', defaultMessage: 'React' },
   like: { id: 'status.like', defaultMessage: 'Like' },
   removeLike: {
     id: 'status.unlike',
@@ -409,12 +411,21 @@ export function useStatusIcons(statusId: string) {
     disabled: interactions.bookmark,
   };
 
+  const react: StatusIcon = {
+    icon: StatusReactIcon,
+    title: intl.formatMessage(iconMessages.react),
+    counter: status?.reactions_count ?? 0,
+    action: interactionFactory('react'),
+    disabled: conditions.isMaxReactions,
+  };
+
   return {
     reply,
     boost,
     quote,
     like,
     bookmark,
+    react,
   } as const;
 }
 

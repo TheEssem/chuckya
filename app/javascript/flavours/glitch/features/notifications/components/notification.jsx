@@ -16,6 +16,9 @@ import PersonIcon from '@/material-icons/400-24px/person-fill.svg?react';
 import PersonAddIcon from '@/material-icons/400-24px/person_add-fill.svg?react';
 import { Account } from 'flavours/glitch/components/account';
 import { LinkedDisplayName } from '@/flavours/glitch/components/display_name';
+import { Emoji } from 'flavours/glitch/components/emoji';
+import { AnimateEmojiProvider, CustomEmojiProvider } from 'flavours/glitch/components/emoji/context';
+import { isUnicodeEmoji } from 'flavours/glitch/features/emoji/utils';
 import { Icon }  from 'flavours/glitch/components/icon';
 import { injectIntl } from '@/flavours/glitch/components/intl';
 import { Hotkeys } from 'flavours/glitch/components/hotkeys';
@@ -174,6 +177,66 @@ class Notification extends ImmutablePureComponent {
         cacheMediaWidth={this.props.cacheMediaWidth}
         unread={this.props.unread}
       />
+    );
+  }
+
+  renderReaction (notification, link) {
+    const { intl, unread } = this.props;
+
+    const reaction = notification.get('reaction');
+    const name = reaction.get('name');
+    const url = reaction.get('url');
+    const staticUrl = reaction.get('static_url');
+
+    const code = isUnicodeEmoji(name) ? name : `:${name}:`;
+
+    let custom;
+    if (url && staticUrl) {
+      custom = {
+        [name]: {
+          shortcode: name,
+          static_url: staticUrl,
+          url: url,
+        },
+      };
+    }
+
+    return (
+      <div className={classNames('notification notification-reaction focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, intl.formatMessage(messages.reaction, { name: notification.getIn(['account', 'acct']), e: (chunks) => `${chunks} ${code}` }), notification.get('created_at'))}>
+        <div className='notification__message'>
+          <Icon id='smiley' icon={StatusReactIcon} className='react-icon' />
+
+          <span title={notification.get('created_at')}>
+            <FormattedMessage {...messages.reaction} values={{
+              name: link, e: (chunks) =>
+                reaction ? (
+                  <>
+                    {chunks}{' '}
+                    <AnimateEmojiProvider style={{ display: 'inline-block' }}>
+                      <CustomEmojiProvider emojis={custom}>
+                        <Emoji code={code} />
+                      </CustomEmojiProvider>
+                    </AnimateEmojiProvider>
+                  </>
+                ) : (
+                  ''
+                )
+            }} />
+          </span>
+        </div>
+
+        <Status
+          id={notification.get('status')}
+          account={notification.get('account')}
+          muted
+          withDismiss
+          hidden={!!this.props.hidden}
+          getScrollPosition={this.props.getScrollPosition}
+          updateScrollBottom={this.props.updateScrollBottom}
+          cachedMediaWidth={this.props.cachedMediaWidth}
+          cacheMediaWidth={this.props.cacheMediaWidth}
+        />
+      </div>
     );
   }
 
@@ -525,6 +588,8 @@ class Notification extends ImmutablePureComponent {
       return this.renderQuote(notification);
     case 'favourite':
       return this.renderFavourite(notification, link);
+    case 'reaction':
+      return this.renderReaction(notification, link);
     case 'reblog':
       return this.renderReblog(notification, link);
     case 'status':
