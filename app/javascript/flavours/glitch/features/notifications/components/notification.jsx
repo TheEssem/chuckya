@@ -8,15 +8,19 @@ import { withRouter } from 'react-router-dom';
 import ImmutablePropTypes from 'react-immutable-proptypes';
 import { ImmutablePureComponent } from 'react-immutable-pure-component';
 
+import EditIcon from '@/material-icons/400-24px/edit.svg?react';
 import FlagIcon from '@/material-icons/400-24px/flag-fill.svg?react';
+import HomeIcon from '@/material-icons/400-24px/home-fill.svg?react';
+import InsertChartIcon from '@/material-icons/400-24px/insert_chart.svg?react';
 import PersonIcon from '@/material-icons/400-24px/person-fill.svg?react';
 import PersonAddIcon from '@/material-icons/400-24px/person_add-fill.svg?react';
 import { Account } from 'flavours/glitch/components/account';
 import { LinkedDisplayName } from '@/flavours/glitch/components/display_name';
-import { Icon }  from 'flavours/glitch/components/icon';
+import { Icon } from 'flavours/glitch/components/icon';
 import { injectIntl } from '@/flavours/glitch/components/intl';
 import { Hotkeys } from 'flavours/glitch/components/hotkeys';
 import { Status } from 'flavours/glitch/components/status';
+import { me } from 'mastodon/initial_state';
 import { WithRouterPropTypes } from 'flavours/glitch/utils/react_router';
 
 import FollowRequestContainer from '../containers/follow_request_container';
@@ -24,13 +28,23 @@ import FollowRequestContainer from '../containers/follow_request_container';
 import { ModerationWarning } from './moderation_warning';
 import { RelationshipsSeveranceEvent } from './relationships_severance_event';
 import Report from './report';
+import { StatusBoostIcon, StatusLikeIcon, StatusQuoteIcon, StatusReactIcon } from '@/flavours/glitch/components/status/icons';
 
 const messages = defineMessages({
+  like: { id: 'notification.like', defaultMessage: '{name} liked your post' },
   follow: { id: 'notification.follow', defaultMessage: '{name} followed you' },
+  ownPoll: { id: 'notification.own_poll', defaultMessage: 'Your poll has ended' },
+  poll: { id: 'notification.poll', defaultMessage: 'A poll you voted in has ended' },
+  reaction: { id: 'notification.reaction', defaultMessage: '{name} reacted to your post <e>with</e>' },
+  reblog: { id: 'notification.reblog', defaultMessage: '{name} boosted your post' },
+  status: { id: 'notification.status', defaultMessage: '{name} just posted' },
+  update: { id: 'notification.update', defaultMessage: '{name} edited a post' },
+  quoted_update: { id: 'notification.quoted_update', defaultMessage: '{name} edited a post you have quoted' },
   adminSignUp: { id: 'notification.admin.sign_up', defaultMessage: '{name} signed up' },
   adminReport: { id: 'notification.admin.report', defaultMessage: '{name} reported {target}' },
   relationshipsSevered: { id: 'notification.relationships_severance_event', defaultMessage: 'Lost connections with {name}' },
   moderationWarning: { id: 'notification.moderation_warning', defaultMessage: 'You have received a moderation warning' },
+  quote: { id: 'notification.label.quote', defaultMessage: '{name} quoted your post' }
 });
 
 const notificationForScreenReader = (intl, message, timestamp) => {
@@ -55,7 +69,6 @@ class Notification extends ImmutablePureComponent {
     updateScrollBottom: PropTypes.func,
     cacheMediaWidth: PropTypes.func,
     cachedMediaWidth: PropTypes.number,
-    onUnmount: PropTypes.func,
     unread: PropTypes.bool,
     ...WithRouterPropTypes,
   };
@@ -92,7 +105,12 @@ class Notification extends ImmutablePureComponent {
     if (status) this.props.onReblog(status, e);
   };
 
-  getHandlers () {
+  handleHotkeyToggleHidden = () => {
+    const { status } = this.props;
+    if (status) this.props.onToggleHidden(status);
+  };
+
+  getHandlers() {
     return {
       reply: this.handleMention,
       favourite: this.handleHotkeyFavourite,
@@ -100,10 +118,11 @@ class Notification extends ImmutablePureComponent {
       mention: this.handleMention,
       open: this.handleOpen,
       openProfile: this.handleOpenProfile,
+      toggleHidden: this.handleHotkeyToggleHidden,
     };
   }
 
-  renderFollow (notification, account, link) {
+  renderFollow(notification, account, link) {
     const { intl, unread } = this.props;
 
     return (
@@ -123,7 +142,7 @@ class Notification extends ImmutablePureComponent {
     );
   }
 
-  renderFollowRequest (notification, account, link) {
+  renderFollowRequest(notification, account, link) {
     const { intl, unread } = this.props;
 
     return (
@@ -137,231 +156,295 @@ class Notification extends ImmutablePureComponent {
             </span>
           </div>
 
-          <FollowRequestContainer id={account.get('id')} withNote={false} hidden={this.props.hidden} />
+          <FollowRequestContainer id={account.get('id')} hidden={this.props.hidden} />
         </div>
       </Hotkeys>
     );
   }
 
-  renderMention (notification) {
+  renderMention(notification) {
     return (
       <Status
         id={notification.get('status')}
-        containerId={notification.get('id')}
         withDismiss
         hidden={this.props.hidden}
-        onMention={this.props.onMention}
         contextType='notifications'
         getScrollPosition={this.props.getScrollPosition}
         updateScrollBottom={this.props.updateScrollBottom}
-        notification={notification}
         cachedMediaWidth={this.props.cachedMediaWidth}
         cacheMediaWidth={this.props.cacheMediaWidth}
         unread={this.props.unread}
-        onUnmount={this.props.onUnmount}
       />
     );
   }
 
-  renderFavourite (notification) {
+  renderReaction(notification, link) {
+    const { intl, unread } = this.props;
+
     return (
-      <Status
-        containerId={notification.get('id')}
-        hidden={!!this.props.hidden}
-        id={notification.get('status')}
-        account={notification.get('account')}
-        prepend='favourite'
-        muted
-        withDismiss
-        notification={notification}
-        onMention={this.props.onMention}
-        contextType='notifications'
-        getScrollPosition={this.props.getScrollPosition}
-        updateScrollBottom={this.props.updateScrollBottom}
-        cachedMediaWidth={this.props.cachedMediaWidth}
-        cacheMediaWidth={this.props.cacheMediaWidth}
-        onUnmount={this.props.onUnmount}
-        unread={this.props.unread}
-      />
+      <Hotkeys handlers={this.getHandlers()}>
+        <div className={classNames('notification notification-reaction focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, intl.formatMessage(messages.reaction, { name: notification.getIn(['account', 'acct']) }), notification.get('created_at'))}>
+          <div className='notification__message'>
+            <Icon id='smiley' icon={StatusReactIcon} className='react-icon' />
+
+            <span title={notification.get('created_at')}>
+              <FormattedMessage {...messages.reaction} values={{ name: link }} />
+            </span>
+          </div>
+
+          <Status
+            id={notification.get('status')}
+            account={notification.get('account')}
+            muted
+            withDismiss
+            hidden={!!this.props.hidden}
+            getScrollPosition={this.props.getScrollPosition}
+            updateScrollBottom={this.props.updateScrollBottom}
+            cachedMediaWidth={this.props.cachedMediaWidth}
+            cacheMediaWidth={this.props.cacheMediaWidth}
+          />
+        </div>
+      </Hotkeys>
     );
   }
 
-  renderReaction (notification) {
+  renderFavourite(notification, link) {
+    const { intl, unread } = this.props;
+
     return (
-      <Status
-        containerId={notification.get('id')}
-        hidden={!!this.props.hidden}
-        id={notification.get('status')}
-        account={notification.get('account')}
-        prepend='reaction'
-        muted
-        withDismiss
-        notification={notification}
-        onMoveDown={this.handleMoveDown}
-        onMoveUp={this.handleMoveUp}
-        onMention={this.props.onMention}
-        contextType='notifications'
-        getScrollPosition={this.props.getScrollPosition}
-        updateScrollBottom={this.props.updateScrollBottom}
-        cachedMediaWidth={this.props.cachedMediaWidth}
-        cacheMediaWidth={this.props.cacheMediaWidth}
-        onUnmount={this.props.onUnmount}
-        unread={this.props.unread}
-      />
+      <Hotkeys handlers={this.getHandlers()}>
+        <div className={classNames('notification notification-favourite focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, intl.formatMessage(messages.like, { name: notification.getIn(['account', 'acct']) }), notification.get('created_at'))}>
+          <div className='notification__message'>
+            <Icon id='star' icon={StatusLikeIcon} className='star-icon' />
+
+            <span title={notification.get('created_at')}>
+              <FormattedMessage {...messages.like} values={{ name: link }} />
+            </span>
+          </div>
+
+          <Status
+            id={notification.get('status')}
+            account={notification.get('account')}
+            muted
+            withDismiss
+            hidden={!!this.props.hidden}
+            getScrollPosition={this.props.getScrollPosition}
+            updateScrollBottom={this.props.updateScrollBottom}
+            cachedMediaWidth={this.props.cachedMediaWidth}
+            cacheMediaWidth={this.props.cacheMediaWidth}
+          />
+        </div>
+      </Hotkeys>
     );
   }
 
-  renderReblog (notification) {
+  renderReblog(notification, link) {
+    const { intl, unread } = this.props;
+
     return (
-      <Status
-        containerId={notification.get('id')}
-        hidden={!!this.props.hidden}
-        id={notification.get('status')}
-        account={notification.get('account')}
-        prepend='reblog'
-        muted
-        notification={notification}
-        onMoveDown={this.handleMoveDown}
-        onMoveUp={this.handleMoveUp}
-        onMention={this.props.onMention}
-        contextType='notifications'
-        getScrollPosition={this.props.getScrollPosition}
-        updateScrollBottom={this.props.updateScrollBottom}
-        cachedMediaWidth={this.props.cachedMediaWidth}
-        cacheMediaWidth={this.props.cacheMediaWidth}
-        onUnmount={this.props.onUnmount}
-        withDismiss
-        unread={this.props.unread}
-      />
+      <Hotkeys handlers={this.getHandlers()}>
+        <div className={classNames('notification notification-reblog focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, intl.formatMessage(messages.reblog, { name: notification.getIn(['account', 'acct']) }), notification.get('created_at'))}>
+          <div className='notification__message'>
+            <Icon icon={StatusBoostIcon} />
+
+            <span title={notification.get('created_at')}>
+              <FormattedMessage id='notification.reblog' defaultMessage='{name} boosted your post' values={{ name: link }} />
+            </span>
+          </div>
+
+          <Status
+            id={notification.get('status')}
+            account={notification.get('account')}
+            muted
+            withDismiss
+            hidden={this.props.hidden}
+            getScrollPosition={this.props.getScrollPosition}
+            updateScrollBottom={this.props.updateScrollBottom}
+            cachedMediaWidth={this.props.cachedMediaWidth}
+            cacheMediaWidth={this.props.cacheMediaWidth}
+          />
+        </div>
+      </Hotkeys>
     );
   }
 
-  renderQuote (notification) {
+  renderQuote(notification, link) {
+    const { intl, unread } = this.props;
+
     return (
-      <Status
-        containerId={notification.get('id')}
-        hidden={!!this.props.hidden}
-        id={notification.get('status')}
-        account={notification.get('account')}
-        prepend='quote'
-        muted
-        notification={notification}
-        onMoveDown={this.handleMoveDown}
-        onMoveUp={this.handleMoveUp}
-        onMention={this.props.onMention}
-        contextType='notifications'
-        getScrollPosition={this.props.getScrollPosition}
-        updateScrollBottom={this.props.updateScrollBottom}
-        cachedMediaWidth={this.props.cachedMediaWidth}
-        cacheMediaWidth={this.props.cacheMediaWidth}
-        onUnmount={this.props.onUnmount}
-        withDismiss
-        unread={this.props.unread}
-      />
+      <Hotkeys handlers={this.getHandlers()}>
+        <div className={classNames('notification notification-quote focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, intl.formatMessage(messages.quote, { name: notification.getIn(['account', 'acct']) }), notification.get('created_at'))}>
+          <div className='notification__message'>
+            <Icon id='quote' icon={StatusQuoteIcon} />
+
+            <span title={notification.get('created_at')}>
+              <FormattedMessage id='notification.label.quote' defaultMessage='{name} quoted your post' values={{ name: link }} />
+            </span>
+          </div>
+
+          <Status
+            id={notification.get('status')}
+            account={notification.get('account')}
+            muted
+            withDismiss
+            hidden={this.props.hidden}
+            getScrollPosition={this.props.getScrollPosition}
+            updateScrollBottom={this.props.updateScrollBottom}
+            cachedMediaWidth={this.props.cachedMediaWidth}
+            cacheMediaWidth={this.props.cacheMediaWidth}
+          />
+        </div>
+      </Hotkeys>
     );
   }
 
-  renderStatus (notification) {
+  renderStatus(notification, link) {
+    const { intl, unread, status } = this.props;
+
+    if (!status) {
+      return null;
+    }
+
     return (
-      <Status
-        containerId={notification.get('id')}
-        hidden={!!this.props.hidden}
-        id={notification.get('status')}
-        account={notification.get('account')}
-        prepend='status'
-        muted
-        notification={notification}
-        onMoveDown={this.handleMoveDown}
-        onMoveUp={this.handleMoveUp}
-        onMention={this.props.onMention}
-        contextType='notifications'
-        getScrollPosition={this.props.getScrollPosition}
-        updateScrollBottom={this.props.updateScrollBottom}
-        cachedMediaWidth={this.props.cachedMediaWidth}
-        cacheMediaWidth={this.props.cacheMediaWidth}
-        onUnmount={this.props.onUnmount}
-        withDismiss
-        unread={this.props.unread}
-      />
+      <Hotkeys handlers={this.getHandlers()}>
+        <div className={classNames('notification notification-status focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, intl.formatMessage(messages.status, { name: notification.getIn(['account', 'acct']) }), notification.get('created_at'))}>
+          <div className='notification__message'>
+            <Icon id='home' icon={HomeIcon} />
+
+            <span title={notification.get('created_at')}>
+              <FormattedMessage id='notification.status' defaultMessage='{name} just posted' values={{ name: link }} />
+            </span>
+          </div>
+
+          <Status
+            id={notification.get('status')}
+            account={notification.get('account')}
+            contextType='notifications'
+            muted
+            withDismiss
+            hidden={this.props.hidden}
+            getScrollPosition={this.props.getScrollPosition}
+            updateScrollBottom={this.props.updateScrollBottom}
+            cachedMediaWidth={this.props.cachedMediaWidth}
+            cacheMediaWidth={this.props.cacheMediaWidth}
+          />
+        </div>
+      </Hotkeys>
     );
   }
 
-  renderUpdate (notification) {
+  renderUpdate(notification, link) {
+    const { intl, unread, status } = this.props;
+
+    if (!status) {
+      return null;
+    }
+
     return (
-      <Status
-        containerId={notification.get('id')}
-        hidden={!!this.props.hidden}
-        id={notification.get('status')}
-        account={notification.get('account')}
-        prepend='update'
-        muted
-        notification={notification}
-        onMoveDown={this.handleMoveDown}
-        onMoveUp={this.handleMoveUp}
-        onMention={this.props.onMention}
-        contextType='notifications'
-        getScrollPosition={this.props.getScrollPosition}
-        updateScrollBottom={this.props.updateScrollBottom}
-        cachedMediaWidth={this.props.cachedMediaWidth}
-        cacheMediaWidth={this.props.cacheMediaWidth}
-        onUnmount={this.props.onUnmount}
-        withDismiss
-        unread={this.props.unread}
-      />
+      <Hotkeys handlers={this.getHandlers()}>
+        <div className={classNames('notification notification-update focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, intl.formatMessage(messages.update, { name: notification.getIn(['account', 'acct']) }), notification.get('created_at'))}>
+          <div className='notification__message'>
+            <Icon id='pencil' icon={EditIcon} />
+
+            <span title={notification.get('created_at')}>
+              <FormattedMessage id='notification.update' defaultMessage='{name} edited a post' values={{ name: link }} />
+            </span>
+          </div>
+
+          <Status
+            id={notification.get('status')}
+            account={notification.get('account')}
+            contextType='notifications'
+            muted
+            withDismiss
+            hidden={this.props.hidden}
+            getScrollPosition={this.props.getScrollPosition}
+            updateScrollBottom={this.props.updateScrollBottom}
+            cachedMediaWidth={this.props.cachedMediaWidth}
+            cacheMediaWidth={this.props.cacheMediaWidth}
+          />
+        </div>
+      </Hotkeys>
     );
   }
 
-  renderQuotedUpdate (notification) {
+  renderQuotedUpdate(notification, link) {
+    const { intl, unread, status } = this.props;
+
+    if (!status) {
+      return null;
+    }
+
     return (
-      <Status
-        containerId={notification.get('id')}
-        hidden={!!this.props.hidden}
-        id={notification.get('status')}
-        account={notification.get('account')}
-        prepend='quoted_update'
-        muted
-        notification={notification}
-        onMoveDown={this.handleMoveDown}
-        onMoveUp={this.handleMoveUp}
-        onMention={this.props.onMention}
-        contextType='notifications'
-        getScrollPosition={this.props.getScrollPosition}
-        updateScrollBottom={this.props.updateScrollBottom}
-        cachedMediaWidth={this.props.cachedMediaWidth}
-        cacheMediaWidth={this.props.cacheMediaWidth}
-        onUnmount={this.props.onUnmount}
-        withDismiss
-        unread={this.props.unread}
-      />
+      <Hotkeys handlers={this.getHandlers()}>
+        <div className={classNames('notification notification-update focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, intl.formatMessage(messages.update, { name: notification.getIn(['account', 'acct']) }), notification.get('created_at'))}>
+          <div className='notification__message'>
+            <Icon id='pencil' icon={EditIcon} />
+
+            <span title={notification.get('created_at')}>
+              <FormattedMessage id='notification.quoted_update' defaultMessage='{name} edited a post you have quoted' values={{ name: link }} />
+            </span>
+          </div>
+
+          <Status
+            id={notification.get('status')}
+            account={notification.get('account')}
+            contextType='notifications'
+            muted
+            withDismiss
+            hidden={this.props.hidden}
+            getScrollPosition={this.props.getScrollPosition}
+            updateScrollBottom={this.props.updateScrollBottom}
+            cachedMediaWidth={this.props.cachedMediaWidth}
+            cacheMediaWidth={this.props.cacheMediaWidth}
+          />
+        </div>
+      </Hotkeys>
     );
   }
 
-  renderPoll (notification) {
+  renderPoll(notification, account) {
+    const { intl, unread, status } = this.props;
+    const ownPoll = me === account.get('id');
+    const message = ownPoll ? intl.formatMessage(messages.ownPoll) : intl.formatMessage(messages.poll);
+
+    if (!status) {
+      return null;
+    }
+
     return (
-      <Status
-        containerId={notification.get('id')}
-        hidden={!!this.props.hidden}
-        id={notification.get('status')}
-        account={notification.get('account')}
-        prepend='poll'
-        muted
-        notification={notification}
-        onMoveDown={this.handleMoveDown}
-        onMoveUp={this.handleMoveUp}
-        onMention={this.props.onMention}
-        contextType='notifications'
-        getScrollPosition={this.props.getScrollPosition}
-        updateScrollBottom={this.props.updateScrollBottom}
-        cachedMediaWidth={this.props.cachedMediaWidth}
-        cacheMediaWidth={this.props.cacheMediaWidth}
-        onUnmount={this.props.onUnmount}
-        withDismiss
-        unread={this.props.unread}
-      />
+      <Hotkeys handlers={this.getHandlers()}>
+        <div className={classNames('notification notification-poll focusable', { unread })} tabIndex={0} aria-label={notificationForScreenReader(intl, message, notification.get('created_at'))}>
+          <div className='notification__message'>
+            <Icon id='tasks' icon={InsertChartIcon} />
+
+            <span title={notification.get('created_at')}>
+              {ownPoll ? (
+                <FormattedMessage id='notification.own_poll' defaultMessage='Your poll has ended' />
+              ) : (
+                <FormattedMessage id='notification.poll' defaultMessage='A poll you voted in has ended' />
+              )}
+            </span>
+          </div>
+
+          <Status
+            id={notification.get('status')}
+            account={account}
+            contextType='notifications'
+            muted
+            withDismiss
+            hidden={this.props.hidden}
+            getScrollPosition={this.props.getScrollPosition}
+            updateScrollBottom={this.props.updateScrollBottom}
+            cachedMediaWidth={this.props.cachedMediaWidth}
+            cacheMediaWidth={this.props.cacheMediaWidth}
+          />
+        </div>
+      </Hotkeys>
     );
   }
 
-  renderRelationshipsSevered (notification) {
+  renderRelationshipsSevered(notification) {
     const { intl, unread, hidden } = this.props;
     const event = notification.get('event');
 
@@ -384,7 +467,7 @@ class Notification extends ImmutablePureComponent {
     );
   }
 
-  renderModerationWarning (notification) {
+  renderModerationWarning(notification) {
     const { intl, unread, hidden } = this.props;
     const warning = notification.get('moderation_warning');
 
@@ -405,7 +488,7 @@ class Notification extends ImmutablePureComponent {
     );
   }
 
-  renderAdminSignUp (notification, account, link) {
+  renderAdminSignUp(notification, account, link) {
     const { intl, unread } = this.props;
 
     return (
@@ -425,7 +508,7 @@ class Notification extends ImmutablePureComponent {
     );
   }
 
-  renderAdminReport (notification, account, link) {
+  renderAdminReport(notification, account, link) {
     const { intl, unread, report } = this.props;
 
     if (!report) {
@@ -436,7 +519,7 @@ class Notification extends ImmutablePureComponent {
     const targetLink = (
       <LinkedDisplayName
         className='notification__display-name'
-        displayProps={{account:targetAccount, variant: 'simple'}}
+        displayProps={{ account: targetAccount, variant: 'simple' }}
       />
     );
 
@@ -457,42 +540,42 @@ class Notification extends ImmutablePureComponent {
     );
   }
 
-  render () {
+  render() {
     const { notification } = this.props;
-    const account          = notification.get('account');
-    const link             = <LinkedDisplayName className='notification__display-name' displayProps={{account, variant: 'simple'}} />;
+    const account = notification.get('account');
+    const link = <LinkedDisplayName className='notification__display-name' displayProps={{ account, variant: 'simple' }} />;
 
-    switch(notification.get('type')) {
-    case 'follow':
-      return this.renderFollow(notification, account, link);
-    case 'follow_request':
-      return this.renderFollowRequest(notification, account, link);
-    case 'mention':
-      return this.renderMention(notification);
-    case 'quote':
-      return this.renderQuote(notification);
-    case 'favourite':
-      return this.renderFavourite(notification);
-    case 'reaction':
-      return this.renderReaction(notification);
-    case 'reblog':
-      return this.renderReblog(notification);
-    case 'status':
-      return this.renderStatus(notification);
-    case 'update':
-      return this.renderUpdate(notification);
-    case 'quoted_update':
-      return this.renderQuotedUpdate(notification);
-    case 'poll':
-      return this.renderPoll(notification);
-    case 'severed_relationships':
-      return this.renderRelationshipsSevered(notification);
-    case 'moderation_warning':
-      return this.renderModerationWarning(notification);
-    case 'admin.sign_up':
-      return this.renderAdminSignUp(notification, account, link);
-    case 'admin.report':
-      return this.renderAdminReport(notification, account, link);
+    switch (notification.get('type')) {
+      case 'follow':
+        return this.renderFollow(notification, account, link);
+      case 'follow_request':
+        return this.renderFollowRequest(notification, account, link);
+      case 'mention':
+        return this.renderMention(notification);
+      case 'quote':
+        return this.renderQuote(notification);
+      case 'favourite':
+        return this.renderFavourite(notification, link);
+      case 'reaction':
+        return this.renderReaction(notification, link);
+      case 'reblog':
+        return this.renderReblog(notification, link);
+      case 'status':
+        return this.renderStatus(notification, link);
+      case 'update':
+        return this.renderUpdate(notification, link);
+      case 'quoted_update':
+        return this.renderQuotedUpdate(notification, link);
+      case 'poll':
+        return this.renderPoll(notification, account);
+      case 'severed_relationships':
+        return this.renderRelationshipsSevered(notification);
+      case 'moderation_warning':
+        return this.renderModerationWarning(notification);
+      case 'admin.sign_up':
+        return this.renderAdminSignUp(notification, account, link);
+      case 'admin.report':
+        return this.renderAdminReport(notification, account, link);
     }
 
     return null;
