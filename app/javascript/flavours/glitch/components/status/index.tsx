@@ -259,16 +259,16 @@ export const Status: React.FC<StatusProps> = ({
               {children}
             </StatusContent>
 
+            <StatusHashtagBar
+              hashtags={hashtagsInBar}
+              accountId={status.account.id}
+            />
+
             <StatusReactionBar
               // this is always sent by the api
               // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
               reactions={status.reactions!}
               statusId={status.id}
-            />
-
-            <StatusHashtagBar
-              hashtags={hashtagsInBar}
-              accountId={status.account.id}
             />
           </Conceal>
 
